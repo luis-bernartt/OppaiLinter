@@ -106,7 +106,13 @@ function touching(a: Token, b: Token): boolean {
   return a.endLine === b.line && a.endCol === b.col;
 }
 
-/** `"Ele disse "oi" pra mim"` -> string, name, string glued together. */
+/** Words that may legally follow a string with no space (`"Oi!"nointeract`, `"a"if x`). */
+const GLUE_OK = new Set(['nointeract', 'id', 'with', 'if', 'else', 'and', 'or', 'not', 'in', 'is', 'for', 'as', 'from', 'pass']);
+
+/**
+ * `"Ele disse "oi" pra mim"` -> string glued to a word. (`julia"..."`, a speaker glued to its
+ * text, is valid Ren'Py, so a word glued *before* a string only counts as part of such a chain.)
+ */
 function checkGluedQuotes(ll: LogicalLine, diags: Diag[]): void {
   const t = ll.tokens;
   for (let i = 0; i + 1 < t.length; i++) {
@@ -114,7 +120,7 @@ function checkGluedQuotes(ll: LogicalLine, diags: Diag[]): void {
     const b = t[i + 1];
     if (!touching(a, b)) continue;
     const word = (x: Token) => x.type === 'name' || x.type === 'number';
-    if (!((a.type === 'string' && word(b)) || (word(a) && b.type === 'string'))) continue;
+    if (!(a.type === 'string' && word(b) && !GLUE_OK.has(b.value))) continue;
     let j = i + 1;
     while (j + 1 < t.length && touching(t[j], t[j + 1])
       && ((t[j].type === 'string' && word(t[j + 1])) || (word(t[j]) && t[j + 1].type === 'string'))) j++;

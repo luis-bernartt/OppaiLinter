@@ -311,6 +311,46 @@ label start:
   assert.equal(only(ds2, 'undefined-variable')[0].severity, 'error');
 });
 
+test('padrões reais dos jogos não geram falso positivo', () => {
+  const ds = lint(`${HEADER}
+screen opcoes():
+    label _("Som")
+    label _("Vídeo")
+
+label cena:
+    l "Oi."
+    label snippet_cena:
+    l"Sem espaço depois do nome."
+    l "LEMBREI!"nointeract
+    if lucy_afeto:
+        jump cena_fim
+        pass
+    jump cena_fim
+
+label cena_fim:
+
+$ renpy.pause(1)
+l "Label sem bloco, conteúdo no mesmo nível."
+$ temporaria = 1
+return
+
+label ultimo:
+    l "Cai no fim do arquivo = return implícito."
+`);
+  assert.deepEqual(ds.map(d => `${d.line + 1}: [${d.rule}] ${d.message}`), []);
+});
+
+test('label sem bloco que cai no próximo label', () => {
+  const ds = lint(`${HEADER}
+label a:
+l "Sem jump."
+
+label b:
+    return
+`);
+  assert.deepEqual(rules(ds), ['label-fallthrough']);
+});
+
 test('fora de labels só checa erros léxicos', () => {
   const ds = lint(`
 screen teste():

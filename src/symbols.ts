@@ -89,7 +89,7 @@ export function extractSymbols(root: Node): FileSymbols {
   const sym: FileSymbols = { labels: [], declared: new Set(), assigned: new Set() };
   let lastGlobal: string | null = null;
 
-  const walk = (n: Node, inPython: boolean) => {
+  const walk = (n: Node, inPython: boolean, inScreen = false) => {
     for (const c of n.children) {
       const t = c.tokens;
       if (inPython) {
@@ -109,7 +109,8 @@ export function extractSymbols(root: Node): FileSymbols {
           if (root === 'store' && t[i + 1]?.value === '.' && t[i + 2]?.type === 'name') root = t[i + 2].value;
           sym.declared.add(root);
         }
-      } else if (k === 'label') {
+      } else if (k === 'label' && !inScreen) {
+        // (inside a screen, `label` is the text widget, not a script label)
         const ref = labelHeaderRef(c);
         if (ref) {
           let full = ref.name;
@@ -137,7 +138,7 @@ export function extractSymbols(root: Node): FileSymbols {
         walk(c, true);
         continue;
       }
-      if (endsWithColon(c) || c.children.length) walk(c, false);
+      if (endsWithColon(c) || c.children.length) walk(c, false, inScreen || k === 'screen');
     }
   };
   walk(root, false);

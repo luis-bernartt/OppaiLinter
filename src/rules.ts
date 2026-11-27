@@ -20,6 +20,9 @@ export interface LintOptions {
 }
 
 const TERMINAL_PY = /^\$\s*(?:renpy\s*\.\s*(?:jump|quit|full_restart|utter_restart|return_statement|reload_script|jump_out_of_context)|MainMenu)\s*\(/;
+/** Top-level statements that run at init time and are not part of any label's flow. */
+const INIT_TIME = new Set(['init', 'python', 'style', 'screen', 'transform', 'image', 'define', 'default',
+  'translate', 'layeredimage', 'testcase']);
 const SUPPRESS_RE = /oppai(?:-lint)?\s*:\s*(ignore-next-line|ignore)\b([^#]*)/i;
 
 const didYouMean = (s: string | undefined) => (s ? ` Você quis dizer '${s}'?` : '');
@@ -37,8 +40,16 @@ class Linter {
 
   run(): Diag[] {
     this.checkDuplicateLabels();
-    const labels = this.parsed.root.children.filter(n => keywordOf(n) === 'label');
-    labels.forEach((n, i) => this.lintLabel(n, labels[i + 1]));
+    // A label's flow is its own block plus any top-level lines after it, up to the next label.
+    // (Ren'Py allows blockless labels: `label x:` followed by lines at the same indentation.)
+    const top = this.parsed.root.children;
+    const idx = top.map((n, i) => (keywordOf(n) === 'label' ? i : -1)).filter(i => i >= 0);
+    idx.forEach((at, k) => {
+      const end = idx[k + 1] ?? top.length;
+      const n = top[at];
+      const trailing = top.slice(at + 1, end).filter(x => !INIT_TIME.has(keywordOf(x)));
+      this.lintLabel(n, [...n.children, ...trailing], top[idx[k + 1]]);
+    });
     return this.finish([...this.parsed.diagnostics, ...this.diags]);
   }
 
@@ -120,19 +131,15 @@ class Linter {
     return ref.name;
   }
 
-  private lintLabel(n: Node, next: Node | undefined): void {
+  private lintLabel(n: Node, body: Node[], next: Node | undefined): void {
     const name = this.labelHeader(n) ?? '?';
     this.requireColon(n, 'label');
-    if (!n.children.length) {
-      if (endsWithColon(n)) this.addNode('empty-block', `Label '${name}' está vazio — adicione o conteúdo da cena (ou 'return').`, n);
-      return;
-    }
-    this.lintBlock(n.children);
-    if (!this.blockTerminal(n.children)) {
+    this.lintBlock(body);
+    // Falling off the end of a file is an implicit return; only falling into another label is a bug.
+    if (next && !this.blockTerminal(body)) {
       const ref = labelHeaderRef(n);
-      const nextName = next ? labelHeaderRef(next)?.name : undefined;
-      const where = nextName ? `no label '${nextName}' logo abaixo` : 'até o fim do arquivo';
-      const msg = `Label '${name}' termina sem 'jump' ou 'return' — a execução vai continuar ${where}.`;
+      const nextName = labelHeaderRef(next)?.name ?? '?';
+      const msg = `Label '${name}' termina sem 'jump' ou 'return' — a execução vai continuar no label '${nextName}' logo abaixo.`;
       if (ref) this.add('label-fallthrough', msg, ref.start, ref.end);
       else this.add('label-fallthrough', msg, n.tokens[0]);
     }
@@ -147,7 +154,8 @@ class Linter {
       const n = children[i];
       const k = keywordOf(n);
       if (k === 'label') { terminated = false; reported = false; }
-      else if (terminated && !reported) {
+      // a defensive `pass`/`return` after a jump is harmless
+      else if (terminated && !reported && k !== 'pass' && k !== 'return') {
         this.addNode('unreachable-code', 'Código inalcançável — vem depois de um jump/return e nunca será executado.', n);
         reported = true;
       }
@@ -252,9 +260,10 @@ class Linter {
         this.noChildren(n);
         return;
       case 'label':
+        // nested labels may be blockless: the following siblings are their content
         this.labelHeader(n);
         this.requireColon(n, 'label');
-        this.blockBody(n);
+        this.lintBlock(n.children);
         return;
       case 'menu':
         this.requireColon(n, 'menu');
@@ -521,12 +530,13 @@ class Linter {
     if (colon >= 0) lhs = lhs.slice(0, colon);
     const simple = lhs.every(x => x.type === 'name' || [',', '(', ')', '*'].includes(x.value));
     if (!simple) { this.checkExpr(lhs); return; }
+    // Only flag assignments that look like a typo of a declared variable; plain temp vars are fine.
     for (const x of lhs) {
       if (x.type !== 'name' || this.isDeclared(x.value)) continue;
-      const s = suggest(x.value, [...this.index.declared, ...this.extraKnown]);
-      this.add('undeclared-assignment', s
-        ? `Variável '${x.value}' não foi declarada com 'default'.${didYouMean(s)}`
-        : `Variável '${x.value}' recebe valor aqui mas não foi declarada — adicione 'default ${x.value} = ...' no topo do script.`, x);
+      const s = suggest(x.value, [...this.index.declared, ...this.extraKnown], true);
+      if (!s) continue;
+      this.add('undeclared-assignment',
+        `Variável '${x.value}' não foi declarada com 'default' — parece erro de digitação.${didYouMean(s)}`, x);
     }
   }
 

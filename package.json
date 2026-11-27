@@ -3,8 +3,16 @@
   "displayName": "OppaiLinter — Validador de roteiro Ren'Py",
   "description": "Valida roteiros Ren'Py (.rpy) dentro de blocos label: blocos vazios, aspas não fechadas, variáveis/personagens com nome errado, labels sem jump/return, jumps para labels inexistentes e mais.",
   "version": "0.1.0",
-  "publisher": "oppaiman",
+  "publisher": "LuisBernartt",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/luis-bernartt/OppaiLinter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/luis-bernartt/OppaiLinter/issues"
+  },
+  "homepage": "https://github.com/luis-bernartt/OppaiLinter#readme",
   "engines": {
     "vscode": "^1.80.0"
   },
@@ -89,7 +97,9 @@
     "watch": "tsc -watch -p .",
     "test": "tsc -p . && node --test \"out/test/**/*.test.js\"",
     "lint:rpy": "node out/src/cli.js",
-    "package": "npx --yes @vscode/vsce package --allow-missing-repository"
+    "vscode:prepublish": "tsc -p .",
+    "package": "npx --yes @vscode/vsce package --skip-license",
+    "publish": "npx --yes @vscode/vsce publish --skip-license"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

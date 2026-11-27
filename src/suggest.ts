@@ -14,8 +14,10 @@ function editDistance(a: string, b: string): number {
 }
 
 /** Closest candidate within a small edit distance ("did you mean ...?"), or undefined. */
-export function suggest(word: string, candidates: Iterable<string>): string | undefined {
-  const max = word.length <= 2 ? 0 : word.length <= 4 ? 1 : word.length <= 7 ? 2 : 3;
+export function suggest(word: string, candidates: Iterable<string>, strict = false): string | undefined {
+  const max = strict
+    ? (word.length <= 4 ? 0 : word.length <= 10 ? 1 : 2)
+    : (word.length <= 2 ? 0 : word.length <= 4 ? 1 : word.length <= 7 ? 2 : 3);
   const lw = word.toLowerCase();
   let best: string | undefined;
   let bestD = Infinity;

@@ -26,7 +26,7 @@ const RENPY_NAMES = [
   'renpy', 'config', 'persistent', 'store', 'preferences', 'gui', 'style', 'build', 'layout', 'theme', 'im', 'ui',
   'achievement', 'director', 'iap', 'updater', 'bubble', 'audio', 'anim', 'layeredimage', 'save_name', 'main_menu',
   'quick_menu', 'suppress_overlay', 'mouse_visible', 'nvl_list', 'nvl_show', 'nvl_hide', 'nvl_clear', 'nvl_erase',
-  'nvl_variant', 'nvl_menu', 'voice_can_replay', 'MultiPersistent', 'NoRollback',
+  'nvl_variant', 'nvl_menu', 'voice_can_replay', 'voice', 'voice_sustain', 'voice_replay', 'voice_tag', 'MultiPersistent', 'NoRollback',
   'RevertableList', 'RevertableDict', 'RevertableSet', 'RevertableObject',
   // characters
   'Character', 'DynamicCharacter', 'NVLCharacter', 'ADVCharacter', 'Speaker', 'narrator', 'name_only', 'centered',
