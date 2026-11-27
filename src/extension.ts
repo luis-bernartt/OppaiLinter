@@ -1,0 +1,189 @@
+import * as vscode from 'vscode';
+import { Diag, Severity } from './diagnostics';
+import { parse, Parsed } from './parse';
+import { ProjectIndex } from './projectIndex';
+import { lintParsed, LintOptions } from './rules';
+
+const SEVERITY: Record<Severity, vscode.DiagnosticSeverity> = {
+  error: vscode.DiagnosticSeverity.Error,
+  warning: vscode.DiagnosticSeverity.Warning,
+  information: vscode.DiagnosticSeverity.Information,
+  hint: vscode.DiagnosticSeverity.Hint,
+};
+const SOURCE = 'OppaiLinter';
+const DID_YOU_MEAN_RE = /'([^']+)'.*Você quis dizer '([^']+)'\?/;
+
+export function activate(context: vscode.ExtensionContext): void {
+  const collection = vscode.languages.createDiagnosticCollection('oppai-linter');
+  const index = new ProjectIndex();
+  const files = new Map<string, { uri: vscode.Uri; parsed: Parsed }>();
+  const timers = new Map<string, NodeJS.Timeout>();
+  let lintAllTimer: NodeJS.Timeout | undefined;
+
+  const cfg = () => vscode.workspace.getConfiguration('oppaiLinter');
+  const options = (): LintOptions => ({
+    knownNames: cfg().get<string[]>('knownNames', []),
+    knownStatements: cfg().get<string[]>('knownStatements', []),
+    rules: cfg().get<Record<string, string>>('rules', {}),
+    displayFile: id => vscode.workspace.asRelativePath(vscode.Uri.parse(id)),
+  });
+
+  const isRpy = (uri: vscode.Uri) =>
+    ['file', 'untitled', 'vscode-vfs', 'vscode-remote'].includes(uri.scheme) && uri.path.toLowerCase().endsWith('.rpy');
+  const isOpen = (key: string) => vscode.workspace.textDocuments.some(d => d.uri.toString() === key);
+
+  const toVscode = (d: Diag): vscode.Diagnostic => {
+    const v = new vscode.Diagnostic(new vscode.Range(d.line, d.col, d.endLine, d.endCol), d.message, SEVERITY[d.severity]);
+    v.source = SOURCE;
+    v.code = d.rule;
+    if (d.rule === 'unreachable-code') v.tags = [vscode.DiagnosticTag.Unnecessary];
+    return v;
+  };
+
+  /** Parses a file and updates the index. Returns true if project-wide symbols changed. */
+  const ingest = (uri: vscode.Uri, text: string): boolean => {
+    const key = uri.toString();
+    const parsed = parse(text);
+    files.set(key, { uri, parsed });
+    return index.set(key, parsed.symbols);
+  };
+
+  const lintOne = (key: string) => {
+    const entry = files.get(key);
+    if (!entry) return;
+    if (!cfg().get('enable', true) || (!cfg().get('lintWorkspace', true) && !isOpen(key))) {
+      collection.delete(entry.uri);
+      return;
+    }
+    collection.set(entry.uri, lintParsed(entry.parsed, key, index, options()).map(toVscode));
+  };
+
+  const lintAll = () => { for (const key of files.keys()) lintOne(key); };
+  const scheduleLintAll = () => {
+    if (lintAllTimer) clearTimeout(lintAllTimer);
+    lintAllTimer = setTimeout(lintAll, 400);
+  };
+  const update = (uri: vscode.Uri, text: string) => {
+    const changed = ingest(uri, text);
+    lintOne(uri.toString());
+    if (changed) scheduleLintAll();
+  };
+
+  const readText = async (uri: vscode.Uri) => {
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    return new TextDecoder('utf-8').decode(bytes).replace(/^﻿/, '');
+  };
+
+  const indexWorkspace = async (): Promise<number> => {
+    files.clear();
+    index.clear();
+    collection.clear();
+    const exclude = cfg().get<string>('exclude') || undefined;
+    const uris = await vscode.workspace.findFiles('**/*.rpy', exclude);
+    const open = new Map(vscode.workspace.textDocuments.map(d => [d.uri.toString(), d]));
+    for (const uri of uris) {
+      const doc = open.get(uri.toString());
+      try {
+        ingest(uri, doc ? doc.getText() : await readText(uri));
+      } catch {
+        // unreadable file: skip
+      }
+    }
+    for (const doc of vscode.workspace.textDocuments) {
+      if (isRpy(doc.uri) && !files.has(doc.uri.toString())) ingest(doc.uri, doc.getText());
+    }
+    lintAll();
+    return files.size;
+  };
+
+  const onDiskChange = async (uri: vscode.Uri) => {
+    if (isOpen(uri.toString())) return; // editor events already cover it
+    try {
+      update(uri, await readText(uri));
+    } catch {
+      // deleted in the meantime
+    }
+  };
+
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*.rpy');
+
+  context.subscriptions.push(
+    collection,
+    watcher,
+    vscode.workspace.onDidChangeTextDocument(e => {
+      if (!isRpy(e.document.uri)) return;
+      const key = e.document.uri.toString();
+      clearTimeout(timers.get(key));
+      timers.set(key, setTimeout(() => {
+        timers.delete(key);
+        update(e.document.uri, e.document.getText());
+      }, 250));
+    }),
+    vscode.workspace.onDidOpenTextDocument(doc => { if (isRpy(doc.uri)) update(doc.uri, doc.getText()); }),
+    vscode.workspace.onDidCloseTextDocument(doc => {
+      if (!isRpy(doc.uri)) return;
+      const key = doc.uri.toString();
+      if (doc.uri.scheme === 'untitled') {
+        files.delete(key);
+        if (index.delete(key)) scheduleLintAll();
+        collection.delete(doc.uri);
+      } else if (!cfg().get('lintWorkspace', true)) {
+        collection.delete(doc.uri);
+      }
+    }),
+    watcher.onDidCreate(onDiskChange),
+    watcher.onDidChange(onDiskChange),
+    watcher.onDidDelete(uri => {
+      const key = uri.toString();
+      files.delete(key);
+      collection.delete(uri);
+      if (index.delete(key)) scheduleLintAll();
+    }),
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('oppaiLinter.exclude')) void indexWorkspace();
+      else if (e.affectsConfiguration('oppaiLinter')) lintAll();
+    }),
+    vscode.commands.registerCommand('oppaiLinter.lintWorkspace', async () => {
+      const count = await indexWorkspace();
+      const all = vscode.languages.getDiagnostics().flatMap(([, ds]) => ds.filter(d => d.source === SOURCE));
+      const errors = all.filter(d => d.severity === vscode.DiagnosticSeverity.Error).length;
+      vscode.window.showInformationMessage(
+        `OppaiLinter: ${count} arquivo(s) .rpy validado(s) — ${errors} erro(s), ${all.length - errors} aviso(s).`);
+      if (all.length) void vscode.commands.executeCommand('workbench.actions.view.problems');
+    }),
+    vscode.languages.registerCodeActionsProvider(
+      [{ pattern: '**/*.rpy' }, { language: 'renpy' }],
+      {
+        provideCodeActions(document, _range, ctx) {
+          const actions: vscode.CodeAction[] = [];
+          for (const d of ctx.diagnostics) {
+            if (d.source !== SOURCE) continue;
+            const m = DID_YOU_MEAN_RE.exec(d.message);
+            if (m && document.getText(d.range) === m[1]) {
+              const fix = new vscode.CodeAction(`Trocar por '${m[2]}'`, vscode.CodeActionKind.QuickFix);
+              fix.edit = new vscode.WorkspaceEdit();
+              fix.edit.replace(document.uri, d.range, m[2]);
+              fix.diagnostics = [d];
+              fix.isPreferred = true;
+              actions.push(fix);
+            }
+            const line = document.lineAt(d.range.start.line);
+            if (!/oppai(?:-lint)?\s*:\s*ignore/i.test(line.text)) {
+              const ignore = new vscode.CodeAction(`Ignorar '${d.code}' nesta linha`, vscode.CodeActionKind.QuickFix);
+              ignore.edit = new vscode.WorkspaceEdit();
+              ignore.edit.insert(document.uri, line.range.end, `  # oppai: ignore ${d.code}`);
+              ignore.diagnostics = [d];
+              actions.push(ignore);
+            }
+          }
+          return actions;
+        },
+      },
+      { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] },
+    ),
+  );
+
+  void indexWorkspace();
+}
+
+export function deactivate(): void {}
