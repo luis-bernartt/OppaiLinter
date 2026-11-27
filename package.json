@@ -2,8 +2,13 @@
   "name": "oppai-linter",
   "displayName": "OppaiLinter — Validador de roteiro Ren'Py",
   "description": "Valida roteiros Ren'Py (.rpy) dentro de blocos label: blocos vazios, aspas não fechadas, variáveis/personagens com nome errado, labels sem jump/return, jumps para labels inexistentes e mais.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "LuisBernartt",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#7b3fe4",
+    "theme": "dark"
+  },
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
