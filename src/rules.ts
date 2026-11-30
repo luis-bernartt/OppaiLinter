@@ -4,7 +4,8 @@ import { BUILTIN_NAMES, PY_KEYWORDS, STATEMENT_KEYWORDS } from './names';
 import { Parsed } from './parse';
 import { ProjectIndex } from './projectIndex';
 import { suggest } from './suggest';
-import { AUG_OPS, labelHeaderRef } from './symbols';
+import { GameAssets } from './assets';
+import { AUG_OPS, imageStatementName, labelHeaderRef } from './symbols';
 import { endsWithColon, isPythonBlock, isSayShape, keywordOf, readDotted, splitTopLevel } from './syntax';
 import { Node } from './tree';
 
@@ -17,7 +18,15 @@ export interface LintOptions {
   rules?: Record<string, string>;
   /** How to print other files in messages (duplicate labels). */
   displayFile?: (file: string) => string;
+  /** Media files of the game this file belongs to. Without it, image/audio checks are skipped. */
+  assets?: GameAssets;
 }
+
+const SHOW_STOP = new Set(['at', 'as', 'behind', 'onlayer', 'zorder', 'with']);
+const SHOW_SKIP = new Set(['expression', 'screen', 'text', 'layer', 'onlayer', 'with', 'at']);
+const PLAY_STOP = new Set(['fadein', 'fadeout', 'loop', 'noloop', 'if_changed', 'volume', 'sync']);
+const BUILTIN_IMAGES = new Set(['black']);
+const PY_AUDIO_RE = /^renpy\.(?:music|sound)\.(?:play|queue)$|^renpy\.play$/;
 
 const TERMINAL_PY = /^\$\s*(?:renpy\s*\.\s*(?:jump|quit|full_restart|utter_restart|return_statement|reload_script|jump_out_of_context)|MainMenu)\s*\(/;
 /** Top-level statements that run at init time and are not part of any label's flow. */
@@ -40,6 +49,7 @@ class Linter {
 
   run(): Diag[] {
     this.checkDuplicateLabels();
+    this.checkImageStatements(this.parsed.root.children);
     // A label's flow is its own block plus any top-level lines after it, up to the next label.
     // (Ren'Py allows blockless labels: `label x:` followed by lines at the same indentation.)
     const top = this.parsed.root.children;
@@ -295,6 +305,9 @@ class Linter {
         this.lintNameStatement(n);
         return;
       default:
+        if (k === 'show' || k === 'scene') this.checkShow(n);
+        else if (k === 'play' || k === 'queue') this.checkPlay(n);
+        else if (k === 'voice' && t[1]?.type === 'string') this.checkAudioPath(t[1]);
         // python:, show ...: (ATL), other keywords. Their blocks are another language; don't descend.
         if (isPythonBlock(n) || colon) {
           if (!n.children.length) this.emptyBlock(n);
@@ -499,6 +512,125 @@ class Linter {
 
   private checkDollar(n: Node): void {
     for (const stmt of splitTopLevel(n.tokens.slice(1), ';')) this.checkPyStmt(stmt);
+    // $ renpy.music.play("audio/x.opus") with a literal path
+    const t = n.tokens;
+    for (let i = 1; i < t.length; i++) {
+      if (t[i].value !== '(' || t[i + 1]?.type !== 'string') continue;
+      let j = i - 1;
+      let callee = '';
+      while (j >= 1 && (t[j].type === 'name' || t[j].value === '.')) callee = t[j--].value + callee;
+      if (PY_AUDIO_RE.test(callee)) this.checkAudioPath(t[i + 1]);
+    }
+  }
+
+  // ---------------------------------------------------------------- assets
+
+  private get assets(): GameAssets | undefined {
+    const a = this.opts.assets;
+    return a && a.size > 0 ? a : undefined;
+  }
+
+  /** Image names that could satisfy `tag`: files in images/ plus `image` statements. */
+  private imageCandidates(tag: string): string[] {
+    return [...(this.assets?.imageNamesForTag(tag) ?? []), ...(this.index.imagesByTag.get(tag) ?? [])];
+  }
+
+  private imageExists(parts: string[]): boolean {
+    const [tag, ...attrs] = parts;
+    const full = parts.join(' ');
+    if (this.assets?.hasImage(full) || this.index.imagesByTag.get(tag)?.has(full)) return true; // fast path
+    if (this.index.layeredTags.has(tag)) return true;
+    if (!attrs.length && BUILTIN_IMAGES.has(tag)) return true;
+    // Ren'Py picks an image of that tag that has all requested attributes
+    return this.imageCandidates(tag).some(name => {
+      const have = name.split(' ');
+      return attrs.every(a => have.includes(a));
+    });
+  }
+
+  private checkShow(n: Node): void {
+    if (!this.assets) return;
+    const t = n.tokens;
+    if (!t[1] || (t[1].type === 'name' && SHOW_SKIP.has(t[1].value)) || t[1].type === 'string') return;
+    const parts: string[] = [];
+    let first: Token | undefined;
+    let last: Token | undefined;
+    for (let i = 1; i < t.length; i++) {
+      const x = t[i];
+      if (x.type === 'op' && x.value === '-') { i++; continue; } // `show eileen -happy` removes an attribute
+      if (x.type === 'name' && SHOW_STOP.has(x.value)) break;
+      if (x.type !== 'name' && x.type !== 'number') break;
+      parts.push(x.value.toLowerCase());
+      first ??= x;
+      last = x;
+    }
+    if (!parts.length || !first || !last || this.imageExists(parts)) return;
+    const name = parts.join(' ');
+    const s = suggest(name, this.imageCandidates(parts[0]));
+    this.add('missing-image', `Imagem '${name}' não encontrada — nenhum arquivo em game/images nem 'image' com esse nome.${didYouMean(s)}`, first, last);
+  }
+
+  private checkPlay(n: Node): void {
+    if (!this.assets) return;
+    const t = n.tokens;
+    const expr: Token[] = [];
+    let depth = 0;
+    for (let i = 2; i < t.length; i++) {
+      const x = t[i];
+      if (depth === 0 && x.type === 'name' && PLAY_STOP.has(x.value)) break;
+      if (x.type === 'op' && '([{'.includes(x.value)) depth++;
+      if (x.type === 'op' && ')]}'.includes(x.value)) depth--;
+      expr.push(x);
+    }
+    if (expr.length === 1 && expr[0].type === 'name') { this.checkAudioName(expr[0]); return; }
+    if (expr.length === 3 && expr[0].value === 'audio' && expr[1].value === '.' && expr[2].type === 'name') {
+      this.checkAudioName(expr[2], true);
+      return;
+    }
+    if (expr.every(x => x.type === 'string' || (x.type === 'op' && '[],'.includes(x.value)))) {
+      for (const x of expr) if (x.type === 'string') this.checkAudioPath(x);
+    }
+  }
+
+  private checkAudioName(tok: Token, explicitAudio = false): void {
+    const a = this.assets;
+    if (!a) return;
+    const name = tok.value;
+    if (a.hasAudioName(name) || this.index.audioDefs.has(name.toLowerCase())) return;
+    if (!explicitAudio && this.isKnown(name)) return; // a variable holding the audio
+    const s = suggest(name.toLowerCase(), a.audioNames());
+    this.add('missing-audio', `Áudio '${name}' não existe — nenhum arquivo em game/audio com esse nome (o jogo vai crashar).${didYouMean(s)}`, tok);
+  }
+
+  private checkAudioPath(tok: Token): void {
+    const a = this.assets;
+    if (!a || tok.type !== 'string') return;
+    const path = (tok.content ?? '').replace(/^<[^>]*>/, '').trim();
+    if (!path || /[{[]/.test(path) || tok.multiline) return;
+    if (a.hasFile(path) || a.hasFile('audio/' + path)) return;
+    this.add('missing-audio', `Arquivo de áudio '${path}' não existe (o jogo vai crashar).`, tok);
+  }
+
+  /** `image x = "caminho.png"` pointing at a file that doesn't exist. */
+  private checkImageStatements(nodes: Node[]): void {
+    const a = this.assets;
+    if (!a) return;
+    for (const n of nodes) {
+      const k = keywordOf(n);
+      if (k === 'screen') continue;
+      if (k === 'image' && imageStatementName(n.tokens)) {
+        const eq = n.tokens.findIndex(x => x.type === 'op' && x.value === '=');
+        const rhs = eq >= 0 ? n.tokens.slice(eq + 1) : [];
+        const str = rhs[0];
+        if (rhs.length === 1 && str.type === 'string' && !str.multiline) {
+          const path = (str.content ?? '').trim();
+          if (path && !/[{[]/.test(path) && !a.hasFile(path) && !a.hasFile('images/' + path)) {
+            this.add('missing-image', `Arquivo de imagem '${path}' não existe.`, str);
+          }
+        }
+      }
+      if (n.children.length && k !== 'python' && !isPythonBlock(n)) this.checkImageStatements(n.children);
+    }
   }
 
   private checkPyStmt(t: Token[]): void {

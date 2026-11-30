@@ -23,6 +23,17 @@ O foco desta versão são os blocos `label`, onde fica o roteiro.
 | `menu-no-choices` / `menu-invalid-item` / `duplicate-choice` | problemas dentro de `menu:` | erro/aviso |
 | `unknown-statement` / `python-without-dollar` | `jmup fim`, `x = 1` sem `$` | erro |
 | `unclosed-bracket` / `unmatched-bracket` / `bad-interpolation` | `(`, `[` e `{` sem fechar | erro/aviso |
+| `missing-audio` | `play sound porta_batendoo`, sendo que o arquivo é `porta_batendo` (o jogo crasha) | erro |
+| `missing-image` | `show f01 cena_099` sem o arquivo em `images/` ou `movies/` | aviso |
+
+### Imagens e áudios
+
+A extensão lê a pasta `game/` do projeto e segue as mesmas regras de nome do Ren'Py:
+
+- **Áudio:** `audio/sfx/sitting_bed.opus` vira `sitting_bed`, em qualquer subpasta de `audio/`. Também valem caminhos entre aspas (`play music "audio/music/x.opus"`), `voice "..."` e `$ renpy.sound.play("...")`.
+- **Imagem:** `images/f01/cena/f01 cena_001@2.avif` vira `f01 cena_001`. A pasta é ignorada, os espaços separam as partes do nome e o `@2` é descartado. Vídeos em `movies/` também contam, além de `image` e `layeredimage` definidos no script.
+
+Quando um arquivo é adicionado ou apagado, a validação se atualiza sozinha. Para desligar, use a configuração `oppaiLinter.checkAssets`.
 
 Quando o nome parece um erro de digitação, a mensagem sugere o nome certo ("Você quis dizer 'lucy_afeto'?"). Use **Ctrl+.** para aplicar a correção.
 

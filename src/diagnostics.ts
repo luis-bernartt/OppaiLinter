@@ -30,6 +30,9 @@ export const RULES = {
   'bad-interpolation': { severity: 'warning', description: 'Interpolação [ ] malformada no texto.' },
   'unknown-statement': { severity: 'error', description: 'Instrução que o Ren\'Py não reconhece (typo ou fala sem aspas).' },
   'python-without-dollar': { severity: 'error', description: 'Código Python numa linha de roteiro sem "$".' },
+  // Assets
+  'missing-audio': { severity: 'error', description: 'play/queue/voice de um áudio que não existe (o jogo crasha).' },
+  'missing-image': { severity: 'warning', description: 'show/scene de uma imagem que não existe.' },
 } satisfies Record<string, { severity: Severity; description: string }>;
 
 export type RuleId = keyof typeof RULES;

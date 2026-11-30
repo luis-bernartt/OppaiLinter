@@ -6,6 +6,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { GameAssets, gameRootOf, scanGameFolder } from './assets';
 import { parse, Parsed } from './parse';
 import { ProjectIndex } from './projectIndex';
 import { lintParsed } from './rules';
@@ -21,11 +22,17 @@ function collect(p: string, out: string[]): void {
   }
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const targets = args.length ? args : ['.'];
   const filesList: string[] = [];
   for (const t of targets) collect(path.resolve(t), filesList);
+
+  const assetsByRoot = new Map<string, GameAssets>();
+  for (const f of filesList) {
+    const root = gameRootOf(f);
+    if (root && !assetsByRoot.has(root)) assetsByRoot.set(root, await scanGameFolder(root));
+  }
 
   const index = new ProjectIndex();
   const parsed = new Map<string, Parsed>();
@@ -39,7 +46,9 @@ function main(): void {
   let warnings = 0;
   const rel = (f: string) => path.relative(process.cwd(), f) || f;
   for (const [f, p] of parsed) {
-    for (const d of lintParsed(p, f, index, { displayFile: rel })) {
+    const root = gameRootOf(f);
+    const assets = root ? assetsByRoot.get(root) : undefined;
+    for (const d of lintParsed(p, f, index, { displayFile: rel, assets })) {
       if (d.severity === 'error') errors++; else warnings++;
       console.log(`${rel(f)}:${d.line + 1}:${d.col + 1}: ${d.severity} [${d.rule}] ${d.message}`);
     }
@@ -48,4 +57,4 @@ function main(): void {
   process.exitCode = errors > 0 ? 1 : 0;
 }
 
-main();
+void main();

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { GameAssets, gameRootOf, MEDIA_GLOB, scanGameFolder } from './assets';
 import { Diag, Severity } from './diagnostics';
 import { parse, Parsed } from './parse';
 import { ProjectIndex } from './projectIndex';
@@ -19,9 +20,24 @@ export function activate(context: vscode.ExtensionContext): void {
   const files = new Map<string, { uri: vscode.Uri; parsed: Parsed }>();
   const timers = new Map<string, NodeJS.Timeout>();
   let lintAllTimer: NodeJS.Timeout | undefined;
+  /** game folder (fsPath) -> its media files; a pending promise while scanning */
+  const assetsByRoot = new Map<string, GameAssets | Promise<GameAssets>>();
 
   const cfg = () => vscode.workspace.getConfiguration('oppaiLinter');
-  const options = (): LintOptions => ({
+  const assetsFor = (uri: vscode.Uri): GameAssets | undefined => {
+    if (uri.scheme !== 'file' || !cfg().get('checkAssets', true)) return undefined;
+    const root = gameRootOf(uri.fsPath);
+    if (!root) return undefined;
+    const a = assetsByRoot.get(root);
+    if (a === undefined) {
+      const p = scanGameFolder(root).then(res => { assetsByRoot.set(root, res); scheduleLintAll(); return res; });
+      assetsByRoot.set(root, p);
+      return undefined;
+    }
+    return a instanceof GameAssets ? a : undefined;
+  };
+  const options = (uri: vscode.Uri): LintOptions => ({
+    assets: assetsFor(uri),
     knownNames: cfg().get<string[]>('knownNames', []),
     knownStatements: cfg().get<string[]>('knownStatements', []),
     rules: cfg().get<Record<string, string>>('rules', {}),
@@ -55,7 +71,7 @@ export function activate(context: vscode.ExtensionContext): void {
       collection.delete(entry.uri);
       return;
     }
-    collection.set(entry.uri, lintParsed(entry.parsed, key, index, options()).map(toVscode));
+    collection.set(entry.uri, lintParsed(entry.parsed, key, index, options(entry.uri)).map(toVscode));
   };
 
   const lintAll = () => { for (const key of files.keys()) lintOne(key); };
@@ -78,6 +94,7 @@ export function activate(context: vscode.ExtensionContext): void {
     files.clear();
     index.clear();
     collection.clear();
+    assetsByRoot.clear();
     const exclude = cfg().get<string>('exclude') || undefined;
     const uris = await vscode.workspace.findFiles('**/*.rpy', exclude);
     const open = new Map(vscode.workspace.textDocuments.map(d => [d.uri.toString(), d]));
@@ -106,10 +123,22 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.rpy');
+  const mediaWatcher = vscode.workspace.createFileSystemWatcher(MEDIA_GLOB);
+  const onMedia = (added: boolean) => (uri: vscode.Uri) => {
+    const root = gameRootOf(uri.fsPath);
+    const a = root ? assetsByRoot.get(root) : undefined;
+    if (!root || !(a instanceof GameAssets)) return;
+    const rel = uri.fsPath.slice(root.length + 1);
+    if (added) a.add(rel); else a.remove(rel);
+    scheduleLintAll();
+  };
 
   context.subscriptions.push(
     collection,
     watcher,
+    mediaWatcher,
+    mediaWatcher.onDidCreate(onMedia(true)),
+    mediaWatcher.onDidDelete(onMedia(false)),
     vscode.workspace.onDidChangeTextDocument(e => {
       if (!isRpy(e.document.uri)) return;
       const key = e.document.uri.toString();

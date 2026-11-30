@@ -2,7 +2,7 @@
   "name": "oppai-linter",
   "displayName": "OppaiLinter — Validador de roteiro Ren'Py",
   "description": "Valida roteiros Ren'Py (.rpy) dentro de blocos label: blocos vazios, aspas não fechadas, variáveis/personagens com nome errado, labels sem jump/return, jumps para labels inexistentes e mais.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "LuisBernartt",
   "icon": "images/icon.png",
   "galleryBanner": {
@@ -57,6 +57,11 @@
           "type": "boolean",
           "default": true,
           "description": "Mostra no painel Problemas os erros de todos os .rpy do projeto, não só dos arquivos abertos."
+        },
+        "oppaiLinter.checkAssets": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verifica se as imagens (show/scene) e áudios (play/queue/voice) usados no roteiro existem na pasta game/. Áudio faltando é erro (crasha o jogo); imagem faltando é aviso."
         },
         "oppaiLinter.exclude": {
           "type": "string",
