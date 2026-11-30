@@ -1,8 +1,8 @@
 {
   "name": "oppai-linter",
-  "displayName": "OppaiLinter — Validador de roteiro Ren'Py",
-  "description": "Valida roteiros Ren'Py (.rpy) dentro de blocos label: blocos vazios, aspas não fechadas, variáveis/personagens com nome errado, labels sem jump/return, jumps para labels inexistentes e mais.",
-  "version": "0.2.0",
+  "displayName": "OppaiLinter — Ren'Py Script Linter",
+  "description": "Checks Ren'Py (.rpy) scripts as you type: empty blocks, unclosed quotes, misspelled characters/variables, labels without jump/return, jumps to missing labels, missing images and audio, and more.",
+  "version": "0.2.1",
   "publisher": "LuisBernartt",
   "icon": "images/icon.png",
   "galleryBanner": {
@@ -42,7 +42,7 @@
     "commands": [
       {
         "command": "oppaiLinter.lintWorkspace",
-        "title": "OppaiLinter: Validar projeto inteiro"
+        "title": "%command.lintWorkspace%"
       }
     ],
     "configuration": {
@@ -51,22 +51,22 @@
         "oppaiLinter.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Ativa a validação dos arquivos .rpy."
+          "description": "%config.enable%"
         },
         "oppaiLinter.lintWorkspace": {
           "type": "boolean",
           "default": true,
-          "description": "Mostra no painel Problemas os erros de todos os .rpy do projeto, não só dos arquivos abertos."
+          "description": "%config.lintWorkspace%"
         },
         "oppaiLinter.checkAssets": {
           "type": "boolean",
           "default": true,
-          "description": "Verifica se as imagens (show/scene) e áudios (play/queue/voice) usados no roteiro existem na pasta game/. Áudio faltando é erro (crasha o jogo); imagem faltando é aviso."
+          "description": "%config.checkAssets%"
         },
         "oppaiLinter.exclude": {
           "type": "string",
           "default": "**/{node_modules,.git,renpy,cache}/**",
-          "description": "Glob de arquivos/pastas ignorados ao indexar o projeto."
+          "description": "%config.exclude%"
         },
         "oppaiLinter.knownNames": {
           "type": "array",
@@ -74,7 +74,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "Nomes de variáveis/personagens extras que devem ser considerados definidos (ex.: criados por código que o linter não enxerga)."
+          "description": "%config.knownNames%"
         },
         "oppaiLinter.knownStatements": {
           "type": "array",
@@ -82,12 +82,12 @@
             "type": "string"
           },
           "default": [],
-          "description": "Instruções customizadas (creator-defined statements) que não devem ser marcadas como desconhecidas."
+          "description": "%config.knownStatements%"
         },
         "oppaiLinter.rules": {
           "type": "object",
           "default": {},
-          "description": "Muda a severidade de regras específicas. Ex.: { \"label-fallthrough\": \"error\", \"undeclared-assignment\": \"off\" }",
+          "description": "%config.rules%",
           "additionalProperties": {
             "type": "string",
             "enum": [

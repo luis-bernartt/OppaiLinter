@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { GameAssets, gameRootOf, MEDIA_GLOB, scanGameFolder } from './assets';
 import { Diag, Severity } from './diagnostics';
+import { msg, setLocale } from './i18n';
 import { parse, Parsed } from './parse';
 import { ProjectIndex } from './projectIndex';
 import { lintParsed, LintOptions } from './rules';
@@ -12,9 +13,13 @@ const SEVERITY: Record<Severity, vscode.DiagnosticSeverity> = {
   hint: vscode.DiagnosticSeverity.Hint,
 };
 const SOURCE = 'OppaiLinter';
-const DID_YOU_MEAN_RE = /'([^']+)'.*Você quis dizer '([^']+)'\?/;
 
 export function activate(context: vscode.ExtensionContext): void {
+  setLocale(vscode.env.language);
+  /** Last lint results per file, to find the suggested replacement for a quick fix. */
+  const lastDiags = new Map<string, Diag[]>();
+  const fixFor = (uri: vscode.Uri, d: vscode.Diagnostic) => lastDiags.get(uri.toString())?.find(x =>
+    x.fix && x.rule === d.code && x.line === d.range.start.line && x.col === d.range.start.character)?.fix;
   const collection = vscode.languages.createDiagnosticCollection('oppai-linter');
   const index = new ProjectIndex();
   const files = new Map<string, { uri: vscode.Uri; parsed: Parsed }>();
@@ -69,9 +74,12 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!entry) return;
     if (!cfg().get('enable', true) || (!cfg().get('lintWorkspace', true) && !isOpen(key))) {
       collection.delete(entry.uri);
+      lastDiags.delete(key);
       return;
     }
-    collection.set(entry.uri, lintParsed(entry.parsed, key, index, options(entry.uri)).map(toVscode));
+    const ds = lintParsed(entry.parsed, key, index, options(entry.uri));
+    lastDiags.set(key, ds);
+    collection.set(entry.uri, ds.map(toVscode));
   };
 
   const lintAll = () => { for (const key of files.keys()) lintOne(key); };
@@ -92,6 +100,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const indexWorkspace = async (): Promise<number> => {
     files.clear();
+    lastDiags.clear();
     index.clear();
     collection.clear();
     assetsByRoot.clear();
@@ -165,6 +174,7 @@ export function activate(context: vscode.ExtensionContext): void {
     watcher.onDidDelete(uri => {
       const key = uri.toString();
       files.delete(key);
+      lastDiags.delete(key);
       collection.delete(uri);
       if (index.delete(key)) scheduleLintAll();
     }),
@@ -176,8 +186,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const count = await indexWorkspace();
       const all = vscode.languages.getDiagnostics().flatMap(([, ds]) => ds.filter(d => d.source === SOURCE));
       const errors = all.filter(d => d.severity === vscode.DiagnosticSeverity.Error).length;
-      vscode.window.showInformationMessage(
-        `OppaiLinter: ${count} arquivo(s) .rpy validado(s) — ${errors} erro(s), ${all.length - errors} aviso(s).`);
+      vscode.window.showInformationMessage(msg('workspaceSummary', count, errors, all.length - errors));
       if (all.length) void vscode.commands.executeCommand('workbench.actions.view.problems');
     }),
     vscode.languages.registerCodeActionsProvider(
@@ -187,18 +196,18 @@ export function activate(context: vscode.ExtensionContext): void {
           const actions: vscode.CodeAction[] = [];
           for (const d of ctx.diagnostics) {
             if (d.source !== SOURCE) continue;
-            const m = DID_YOU_MEAN_RE.exec(d.message);
-            if (m && document.getText(d.range) === m[1]) {
-              const fix = new vscode.CodeAction(`Trocar por '${m[2]}'`, vscode.CodeActionKind.QuickFix);
+            const f = fixFor(document.uri, d);
+            if (f && document.getText(d.range) === f.from) {
+              const fix = new vscode.CodeAction(msg('fixReplace', f.to), vscode.CodeActionKind.QuickFix);
               fix.edit = new vscode.WorkspaceEdit();
-              fix.edit.replace(document.uri, d.range, m[2]);
+              fix.edit.replace(document.uri, d.range, f.to);
               fix.diagnostics = [d];
               fix.isPreferred = true;
               actions.push(fix);
             }
             const line = document.lineAt(d.range.start.line);
             if (!/oppai(?:-lint)?\s*:\s*ignore/i.test(line.text)) {
-              const ignore = new vscode.CodeAction(`Ignorar '${d.code}' nesta linha`, vscode.CodeActionKind.QuickFix);
+              const ignore = new vscode.CodeAction(msg('fixIgnore', String(d.code)), vscode.CodeActionKind.QuickFix);
               ignore.edit = new vscode.WorkspaceEdit();
               ignore.edit.insert(document.uri, line.range.end, `  # oppai: ignore ${d.code}`);
               ignore.diagnostics = [d];

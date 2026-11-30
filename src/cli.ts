@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * Command-line runner (for CI / pre-commit):
- *   node out/src/cli.js [pasta-ou-arquivo ...]
+ *   node out/src/cli.js [--lang=en|pt] [folder-or-file ...]
  * Exits with code 1 when any error is found.
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import { GameAssets, gameRootOf, scanGameFolder } from './assets';
+import { msg, setLocale } from './i18n';
 import { parse, Parsed } from './parse';
 import { ProjectIndex } from './projectIndex';
 import { lintParsed } from './rules';
@@ -23,7 +24,10 @@ function collect(p: string, out: string[]): void {
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
+  let args = process.argv.slice(2);
+  const langArg = args.find(a => a.startsWith('--lang='));
+  setLocale(langArg ? langArg.slice(7) : process.env.LC_ALL || process.env.LANG);
+  args = args.filter(a => a !== langArg);
   const targets = args.length ? args : ['.'];
   const filesList: string[] = [];
   for (const t of targets) collect(path.resolve(t), filesList);
@@ -53,7 +57,7 @@ async function main(): Promise<void> {
       console.log(`${rel(f)}:${d.line + 1}:${d.col + 1}: ${d.severity} [${d.rule}] ${d.message}`);
     }
   }
-  console.log(`\n${filesList.length} arquivo(s) — ${errors} erro(s), ${warnings} aviso(s).`);
+  console.log('\n' + msg('cliSummary', filesList.length, errors, warnings));
   process.exitCode = errors > 0 ? 1 : 0;
 }
 

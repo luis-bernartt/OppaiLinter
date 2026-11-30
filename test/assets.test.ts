@@ -67,7 +67,8 @@ label start:
     return
 `);
   assert.deepEqual(rules(ds), ['missing-audio:error', 'missing-audio:error', 'missing-audio:error', 'missing-audio:error']);
-  assert.match(ds[0].message, /Você quis dizer 'sitting_bed'\?/);
+  assert.deepEqual(ds[0].fix, { from: 'sitting_bd', to: 'sitting_bed' });
+  assert.match(ds[0].message, /Did you mean 'sitting_bed'\?/);
 });
 
 test('imagem que não existe é aviso, com sugestão', () => {
@@ -79,8 +80,8 @@ label start:
     return
 `);
   assert.deepEqual(rules(ds), ['missing-image:warning', 'missing-image:warning', 'missing-image:warning']);
-  assert.match(ds[0].message, /Você quis dizer 'f01 mansion4_001'\?/);
-  assert.match(ds[1].message, /Você quis dizer 'bg quarto'\?/);
+  assert.equal(ds[0].fix?.to, 'f01 mansion4_001');
+  assert.equal(ds[1].fix?.to, 'bg quarto');
 });
 
 test("arquivo de 'image' que não existe", () => {

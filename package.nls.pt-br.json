@@ -1,0 +1,10 @@
+{
+  "command.lintWorkspace": "OppaiLinter: Validar projeto inteiro",
+  "config.enable": "Ativa a validação dos arquivos .rpy.",
+  "config.lintWorkspace": "Mostra no painel Problemas os erros de todos os .rpy do projeto, não só dos arquivos abertos.",
+  "config.checkAssets": "Verifica se as imagens (show/scene) e áudios (play/queue/voice) usados no roteiro existem na pasta game/. Áudio faltando é erro (crasha o jogo); imagem faltando é aviso.",
+  "config.exclude": "Glob de arquivos/pastas ignorados ao indexar o projeto.",
+  "config.knownNames": "Nomes de variáveis/personagens extras que devem ser considerados definidos (ex.: criados por código que o linter não enxerga).",
+  "config.knownStatements": "Instruções customizadas (creator-defined statements) que não devem ser marcadas como desconhecidas.",
+  "config.rules": "Muda a severidade de regras específicas. Ex.: { \"label-fallthrough\": \"error\", \"undeclared-assignment\": \"off\" }"
+}

@@ -1,0 +1,10 @@
+{
+  "command.lintWorkspace": "OppaiLinter: Check whole project",
+  "config.enable": "Enable checking of .rpy files.",
+  "config.lintWorkspace": "Show problems from every .rpy file in the project in the Problems panel, not only from open files.",
+  "config.checkAssets": "Check that images (show/scene) and audio (play/queue/voice) used in the script exist in the game/ folder. Missing audio is an error (it crashes the game); a missing image is a warning.",
+  "config.exclude": "Glob of files/folders ignored when indexing the project.",
+  "config.knownNames": "Extra variable/character names to treat as defined (e.g. created by code the linter can't see).",
+  "config.knownStatements": "Custom statements (creator-defined statements) that must not be reported as unknown.",
+  "config.rules": "Change the severity of specific rules. E.g.: { \"label-fallthrough\": \"error\", \"undeclared-assignment\": \"off\" }"
+}

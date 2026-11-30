@@ -1,4 +1,5 @@
 import { Diag, diag } from './diagnostics';
+import { msg } from './i18n';
 import { LogicalLine, Token } from './lexer';
 
 export interface Node {
@@ -26,7 +27,7 @@ export function buildTree(lines: LogicalLine[], diags: Diag[]): Node {
       if (popped) {
         const t = ll.tokens[0];
         diags.push(diag('inconsistent-indent',
-          `Indentação (${ll.indent} espaços) não bate com nenhum nível anterior (esperado ${popped.indent} ou ${parent.indent < 0 ? 0 : parent.indent}).`,
+          msg('inconsistentIndent', ll.indent, popped.indent, parent.indent < 0 ? 0 : parent.indent),
           t.line, 0, t.line, t.col));
       }
     }

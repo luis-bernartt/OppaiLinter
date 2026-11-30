@@ -8,6 +8,7 @@ import { GameAssets } from './assets';
 import { AUG_OPS, imageStatementName, labelHeaderRef } from './symbols';
 import { endsWithColon, isPythonBlock, isSayShape, keywordOf, readDotted, splitTopLevel } from './syntax';
 import { Node } from './tree';
+import { msg } from './i18n';
 
 export interface LintOptions {
   /** Extra variable/character names to treat as defined. */
@@ -34,7 +35,8 @@ const INIT_TIME = new Set(['init', 'python', 'style', 'screen', 'transform', 'im
   'translate', 'layeredimage', 'testcase']);
 const SUPPRESS_RE = /oppai(?:-lint)?\s*:\s*(ignore-next-line|ignore)\b([^#]*)/i;
 
-const didYouMean = (s: string | undefined) => (s ? ` Você quis dizer '${s}'?` : '');
+const didYouMean = (s: string | undefined) => (s ? msg('didYouMean', s) : '');
+const fixOf = (from: string, to: string | undefined) => (to ? { from, to } : undefined);
 
 class Linter {
   private diags: Diag[] = [];
@@ -65,8 +67,10 @@ class Linter {
 
   // ---------------------------------------------------------------- helpers
 
-  private add(rule: RuleId, message: string, from: Token, to: Token = from): void {
-    this.diags.push(diag(rule, message, from.line, from.col, to.endLine, to.endCol));
+  private add(rule: RuleId, message: string, from: Token, to: Token = from, fix?: Diag['fix']): void {
+    const d = diag(rule, message, from.line, from.col, to.endLine, to.endCol);
+    if (fix) d.fix = fix;
+    this.diags.push(d);
   }
 
   private addNode(rule: RuleId, message: string, n: Node): void {
@@ -116,9 +120,9 @@ class Linter {
       const others = all
         .filter(o => !(o.file === this.file && o.def.line === def.line))
         .map(o => o.file === this.file
-          ? `linha ${o.def.line + 1}`
+          ? msg('lineRef', o.def.line + 1)
           : `${this.opts.displayFile?.(o.file) ?? o.file}:${o.def.line + 1}`);
-      this.diags.push(diag('duplicate-label', `Label '${def.name}' está definido mais de uma vez (também em ${others.join(', ')}).`,
+      this.diags.push(diag('duplicate-label', msg('duplicateLabel', def.name, others.join(', ')),
         def.line, def.col, def.line, def.endCol));
     }
   }
@@ -135,7 +139,7 @@ class Linter {
   private labelHeader(n: Node): string | null {
     const ref = labelHeaderRef(n);
     if (!ref) {
-      this.add('missing-label-name', "'label' sem nome.", n.tokens[0]);
+      this.add('missing-label-name', msg('labelNoName'), n.tokens[0]);
       return null;
     }
     return ref.name;
@@ -149,9 +153,9 @@ class Linter {
     if (next && !this.blockTerminal(body)) {
       const ref = labelHeaderRef(n);
       const nextName = labelHeaderRef(next)?.name ?? '?';
-      const msg = `Label '${name}' termina sem 'jump' ou 'return' — a execução vai continuar no label '${nextName}' logo abaixo.`;
-      if (ref) this.add('label-fallthrough', msg, ref.start, ref.end);
-      else this.add('label-fallthrough', msg, n.tokens[0]);
+      const text = msg('fallthrough', name, nextName);
+      if (ref) this.add('label-fallthrough', text, ref.start, ref.end);
+      else this.add('label-fallthrough', text, n.tokens[0]);
     }
   }
 
@@ -166,7 +170,7 @@ class Linter {
       if (k === 'label') { terminated = false; reported = false; }
       // a defensive `pass`/`return` after a jump is harmless
       else if (terminated && !reported && k !== 'pass' && k !== 'return') {
-        this.addNode('unreachable-code', 'Código inalcançável — vem depois de um jump/return e nunca será executado.', n);
+        this.addNode('unreachable-code', msg('unreachable'), n);
         reported = true;
       }
 
@@ -178,7 +182,7 @@ class Linter {
         continue;
       }
       if (k === 'elif' || k === 'else') {
-        this.add('orphan-else', `'${k}' sem um 'if' antes, no mesmo nível de indentação.`, n.tokens[0]);
+        this.add('orphan-else', msg('orphanElse', k), n.tokens[0]);
       }
       this.lintStatement(n);
       if (this.statementTerminal(n)) terminated = true;
@@ -237,19 +241,19 @@ class Linter {
   private requireColon(n: Node, what: string): void {
     if (endsWithColon(n)) return;
     const last = n.tokens[n.tokens.length - 1];
-    this.add('missing-colon', `Faltou ':' no final do '${what}'.`, last);
+    this.add('missing-colon', msg('missingColon', what), last);
   }
 
   private emptyBlock(n: Node): void {
     this.addNode('empty-block',
-      "Bloco vazio depois de ':' — o Ren'Py exige pelo menos uma linha indentada aqui (use 'pass' se for intencional).", n);
+      msg('emptyBlock'), n);
   }
 
   /** Statement that can't own a block but has indented lines below it. */
   private noChildren(n: Node): void {
     if (!n.children.length) return;
     const c = n.children[0];
-    this.addNode('unexpected-indent', `Indentação inesperada — a linha ${n.line + 1} não abre um bloco (faltou ':' ou sobrou espaço?).`, c);
+    this.addNode('unexpected-indent', msg('unexpectedIndent', n.line + 1), c);
   }
 
   private blockBody(n: Node): void {
@@ -321,7 +325,7 @@ class Linter {
 
   private lintStringStatement(n: Node): void {
     if (endsWithColon(n)) {
-      this.addNode('choice-outside-menu', "Isto parece uma opção de menu (termina com ':'), mas não está dentro de um 'menu:'.", n);
+      this.addNode('choice-outside-menu', msg('choiceOutsideMenu'), n);
       this.lintBlock(n.children);
       return;
     }
@@ -345,20 +349,20 @@ class Linter {
     }
     const next = t[1];
     if (next?.type === 'op' && (next.value === '=' || AUG_OPS.has(next.value))) {
-      this.add('python-without-dollar', `Atribuição sem '$' — escreva '$ ${v} ${next.value} ...'.`, t[0], next);
+      this.add('python-without-dollar', msg('assignNoDollar', v, next.value), t[0], next);
     } else if (next?.type === 'op' && ['.', '(', '['].includes(next.value)) {
-      this.addNode('python-without-dollar', "Código Python sem '$' no início da linha.", n);
+      this.addNode('python-without-dollar', msg('pythonNoDollar'), n);
     } else {
       const s = suggest(v, [...STATEMENT_KEYWORDS, ...this.extraStatements]);
       this.add('unknown-statement', s
-        ? `Instrução desconhecida '${v}'.${didYouMean(s)}`
-        : `Instrução desconhecida '${v}'. Se for uma fala, o texto precisa estar entre aspas (ex.: ${v} "...").`, t[0]);
+        ? msg('unknownStatement', v) + didYouMean(s)
+        : msg('unknownStatementSay', v), t[0], t[0], fixOf(v, s));
     }
   }
 
   private lintMenu(n: Node): void {
     if (!n.children.length) {
-      if (endsWithColon(n)) this.addNode('menu-no-choices', "Menu vazio — adicione as opções (\"Texto da opção\":).", n);
+      if (endsWithColon(n)) this.addNode('menu-no-choices', msg('menuEmpty'), n);
       return;
     }
     let choices = 0;
@@ -375,17 +379,17 @@ class Linter {
       if (t0.type === 'string' && (colon || c.children.length)) {
         choices++;
         seenItem = true;
-        if (!colon) this.add('missing-colon', "Faltou ':' no final da opção de menu.", c.tokens[c.tokens.length - 1]);
+        if (!colon) this.add('missing-colon', msg('choiceMissingColon'), c.tokens[c.tokens.length - 1]);
         this.checkInterpolation(t0);
         const ifIdx = c.tokens.findIndex(x => x.type === 'name' && x.value === 'if');
         const cond = ifIdx >= 0 ? c.tokens.slice(ifIdx + 1, colon ? -1 : undefined) : [];
         this.checkExpr(cond);
         const key = (t0.content ?? '') + '\u0000' + cond.map(x => x.value).join(' ');
-        if (texts.has(key)) this.add('duplicate-choice', `Opção "${t0.content}" repetida neste menu.`, t0);
+        if (texts.has(key)) this.add('duplicate-choice', msg('duplicateChoice', t0.content ?? ''), t0);
         else texts.set(key, t0);
         if (!c.children.length) {
           this.add('empty-block',
-            `Opção "${t0.content}" está vazia — adicione as falas e um 'jump' (ou 'pass' se for intencional).`,
+            msg('emptyChoice', t0.content ?? ''),
             t0, c.tokens[c.tokens.length - 1]);
         } else {
           this.lintBlock(c.children);
@@ -396,7 +400,7 @@ class Linter {
       if (caption) {
         if (seenItem) {
           this.addNode('menu-invalid-item',
-            "Texto solto dentro do menu — se for uma opção, termine com ':' e coloque o conteúdo indentado embaixo. Só a primeira linha do menu pode ser uma fala.", c);
+            msg('menuLooseText'), c);
         } else {
           if (t0.type === 'name') this.checkSpeaker(t0);
           this.checkSayStrings(c);
@@ -405,26 +409,26 @@ class Linter {
         continue;
       }
       this.addNode('menu-invalid-item',
-        `'${t0.value}' não pode ficar direto dentro de 'menu:' — coloque-o dentro de uma opção ("Texto":).`, c);
+        msg('menuInvalid', t0.value), c);
       seenItem = true;
     }
-    if (choices === 0) this.addNode('menu-no-choices', "Menu sem nenhuma opção (\"Texto da opção\":).", n);
+    if (choices === 0) this.addNode('menu-no-choices', msg('menuNoChoices'), n);
   }
 
   // ---------------------------------------------------------------- jumps
 
   private checkJump(n: Node): void {
     const t = n.tokens;
-    if (t.length < 2) { this.add('missing-label-name', "'jump' sem destino.", t[0]); return; }
+    if (t.length < 2) { this.add('missing-label-name', msg('jumpNoTarget'), t[0]); return; }
     if (t[1].value === 'expression') { this.checkExpr(t.slice(2)); return; }
     const ref = readDotted(t, 1);
-    if (!ref) { this.add('missing-label-name', "'jump' sem um nome de label válido.", t[1]); return; }
+    if (!ref) { this.add('missing-label-name', msg('jumpBadName'), t[1]); return; }
     this.checkLabelRef(ref.name, ref.start, ref.end);
   }
 
   private checkCall(n: Node): void {
     const t = n.tokens;
-    if (t.length < 2) { this.add('missing-label-name', "'call' sem destino.", t[0]); return; }
+    if (t.length < 2) { this.add('missing-label-name', msg('callNoTarget'), t[0]); return; }
     if (t[1].value === 'screen') return;
     const fromIdx = t.findIndex((x, i) => i > 1 && x.type === 'name' && x.value === 'from');
     const body = fromIdx >= 0 ? t.slice(0, fromIdx) : t;
@@ -434,7 +438,7 @@ class Linter {
       return;
     }
     const ref = readDotted(body, 1);
-    if (!ref) { this.add('missing-label-name', "'call' sem um nome de label válido.", t[1]); return; }
+    if (!ref) { this.add('missing-label-name', msg('callBadName'), t[1]); return; }
     this.checkLabelRef(ref.name, ref.start, ref.end);
     if (body[ref.next]?.value === '(') this.checkExpr(body.slice(ref.next));
   }
@@ -453,24 +457,26 @@ class Linter {
     } else {
       s = suggest(name, labels.keys());
     }
-    this.add('undefined-label', `Label '${name}' não existe no projeto.${didYouMean(s)}`, start, end);
+    this.add('undefined-label', msg('undefinedLabel', name) + didYouMean(s), start, end, fixOf(name, s));
   }
 
   // ---------------------------------------------------------------- names
 
   private undefinedVar(name: string, line: number, col: number, endLine: number, endCol: number): void {
     const s = suggest(name, this.candidates());
-    this.diags.push(diag('undefined-variable', s
-      ? `Variável '${name}' não foi definida.${didYouMean(s)}`
-      : `Variável '${name}' não foi definida — declare com 'default ${name} = ...'.`, line, col, endLine, endCol));
+    const d = diag('undefined-variable', s
+      ? msg('undefinedVariable', name) + didYouMean(s)
+      : msg('undefinedVariableHint', name), line, col, endLine, endCol);
+    if (s) d.fix = { from: name, to: s };
+    this.diags.push(d);
   }
 
   private checkSpeaker(tok: Token): void {
     if (this.isKnown(tok.value)) return;
     const s = suggest(tok.value, this.candidates());
     this.add('undefined-character', s
-      ? `Personagem '${tok.value}' não foi definido.${didYouMean(s)}`
-      : `Personagem '${tok.value}' não foi definido — crie com 'define ${tok.value} = Character("...")'.`, tok);
+      ? msg('undefinedCharacter', tok.value) + didYouMean(s)
+      : msg('undefinedCharacterHint', tok.value), tok, tok, fixOf(tok.value, s));
   }
 
   private checkSayStrings(n: Node): void {
@@ -496,7 +502,7 @@ class Linter {
         ? [tok.line, tok.col, tok.endLine, tok.endCol]
         : [tok.line, tok.contentCol! + off, tok.line, tok.contentCol! + off + len];
       if (depth > 0) {
-        this.diags.push(diag('bad-interpolation', "'[' sem ']' no texto — para mostrar um colchete literal use '[['.", ...at(i, 1)));
+        this.diags.push(diag('bad-interpolation', msg('interpUnclosed'), ...at(i, 1)));
         return;
       }
       const inner = s.slice(i + 1, j - 1);
@@ -504,7 +510,7 @@ class Linter {
       if (m) {
         if (!this.isKnown(m[2])) this.undefinedVar(m[2], ...at(i + 1 + m[1].length, m[2].length));
       } else if (inner.trim() === '') {
-        this.diags.push(diag('bad-interpolation', "Interpolação vazia '[]' — para mostrar colchetes literais use '[['.", ...at(i, 2)));
+        this.diags.push(diag('bad-interpolation', msg('interpEmpty'), ...at(i, 2)));
       }
       i = j;
     }
@@ -567,7 +573,7 @@ class Linter {
     if (!parts.length || !first || !last || this.imageExists(parts)) return;
     const name = parts.join(' ');
     const s = suggest(name, this.imageCandidates(parts[0]));
-    this.add('missing-image', `Imagem '${name}' não encontrada — nenhum arquivo em game/images nem 'image' com esse nome.${didYouMean(s)}`, first, last);
+    this.add('missing-image', msg('missingImage', name) + didYouMean(s), first, last, fixOf(name, s));
   }
 
   private checkPlay(n: Node): void {
@@ -599,7 +605,7 @@ class Linter {
     if (a.hasAudioName(name) || this.index.audioDefs.has(name.toLowerCase())) return;
     if (!explicitAudio && this.isKnown(name)) return; // a variable holding the audio
     const s = suggest(name.toLowerCase(), a.audioNames());
-    this.add('missing-audio', `Áudio '${name}' não existe — nenhum arquivo em game/audio com esse nome (o jogo vai crashar).${didYouMean(s)}`, tok);
+    this.add('missing-audio', msg('missingAudio', name) + didYouMean(s), tok, tok, fixOf(name, s));
   }
 
   private checkAudioPath(tok: Token): void {
@@ -608,7 +614,7 @@ class Linter {
     const path = (tok.content ?? '').replace(/^<[^>]*>/, '').trim();
     if (!path || /[{[]/.test(path) || tok.multiline) return;
     if (a.hasFile(path) || a.hasFile('audio/' + path)) return;
-    this.add('missing-audio', `Arquivo de áudio '${path}' não existe (o jogo vai crashar).`, tok);
+    this.add('missing-audio', msg('missingAudioFile', path), tok);
   }
 
   /** `image x = "caminho.png"` pointing at a file that doesn't exist. */
@@ -625,7 +631,7 @@ class Linter {
         if (rhs.length === 1 && str.type === 'string' && !str.multiline) {
           const path = (str.content ?? '').trim();
           if (path && !/[{[]/.test(path) && !a.hasFile(path) && !a.hasFile('images/' + path)) {
-            this.add('missing-image', `Arquivo de imagem '${path}' não existe.`, str);
+            this.add('missing-image', msg('missingImageFile', path), str);
           }
         }
       }
@@ -668,7 +674,7 @@ class Linter {
       const s = suggest(x.value, [...this.index.declared, ...this.extraKnown], true);
       if (!s) continue;
       this.add('undeclared-assignment',
-        `Variável '${x.value}' não foi declarada com 'default' — parece erro de digitação.${didYouMean(s)}`, x);
+        msg('undeclaredAssignment', x.value) + didYouMean(s), x, x, fixOf(x.value, s));
     }
   }
 

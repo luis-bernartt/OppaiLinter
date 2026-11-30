@@ -2,6 +2,7 @@ export { Diag, RULES, RuleId, Severity } from './diagnostics';
 export { parse, Parsed } from './parse';
 export { ProjectIndex } from './projectIndex';
 export { lintParsed, LintOptions } from './rules';
+export { setLocale, getLocale, Locale } from './i18n';
 
 import { parse } from './parse';
 import { ProjectIndex } from './projectIndex';

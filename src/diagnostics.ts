@@ -2,37 +2,37 @@ export type Severity = 'error' | 'warning' | 'information' | 'hint';
 
 export const RULES = {
   // Lexical (checked in the whole file)
-  'tab-indent': { severity: 'error', description: 'Tab usado na indentação (Ren\'Py só aceita espaços).' },
-  'unclosed-string': { severity: 'error', description: 'Aspas abertas e nunca fechadas.' },
-  'inner-quote': { severity: 'error', description: 'Aspas dentro do texto que não foram escapadas.' },
-  'unclosed-bracket': { severity: 'error', description: 'Parêntese/colchete/chave aberto e nunca fechado.' },
-  'unmatched-bracket': { severity: 'error', description: 'Fechamento de parêntese/colchete/chave sem abertura correspondente.' },
-  'inconsistent-indent': { severity: 'error', description: 'Indentação que não corresponde a nenhum nível anterior.' },
+  'tab-indent': { severity: 'error', description: 'Tab used for indentation (Ren\'Py only accepts spaces).' },
+  'unclosed-string': { severity: 'error', description: 'Quote opened and never closed.' },
+  'inner-quote': { severity: 'error', description: 'Unescaped quotes inside the text.' },
+  'unclosed-bracket': { severity: 'error', description: 'Parenthesis/bracket/brace opened and never closed.' },
+  'unmatched-bracket': { severity: 'error', description: 'Closing parenthesis/bracket/brace without a matching opener.' },
+  'inconsistent-indent': { severity: 'error', description: 'Indentation that doesn\'t match any previous level.' },
   // Structure (inside label blocks)
-  'empty-block': { severity: 'error', description: 'Linha terminada em ":" sem nenhum conteúdo indentado.' },
-  'missing-colon': { severity: 'error', description: 'label/menu/if/elif/else/while sem ":" no final.' },
-  'unexpected-indent': { severity: 'error', description: 'Linhas indentadas debaixo de algo que não abre bloco.' },
-  'orphan-else': { severity: 'error', description: 'elif/else sem um if antes.' },
-  'menu-no-choices': { severity: 'error', description: 'menu sem nenhuma opção.' },
-  'menu-invalid-item': { severity: 'error', description: 'Conteúdo inválido direto dentro de um menu.' },
-  'choice-outside-menu': { severity: 'error', description: 'Opção de menu ("texto":) fora de um menu.' },
-  'duplicate-choice': { severity: 'warning', description: 'Duas opções com o mesmo texto no mesmo menu.' },
+  'empty-block': { severity: 'error', description: 'Line ending in ":" with no indented content.' },
+  'missing-colon': { severity: 'error', description: 'label/menu/if/elif/else/while without ":" at the end.' },
+  'unexpected-indent': { severity: 'error', description: 'Indented lines under something that doesn\'t open a block.' },
+  'orphan-else': { severity: 'error', description: 'elif/else without an if before it.' },
+  'menu-no-choices': { severity: 'error', description: 'menu without any choice.' },
+  'menu-invalid-item': { severity: 'error', description: 'Invalid content directly inside a menu.' },
+  'choice-outside-menu': { severity: 'error', description: 'Menu choice ("text":) outside a menu.' },
+  'duplicate-choice': { severity: 'warning', description: 'Two choices with the same text in the same menu.' },
   // Flow
-  'missing-label-name': { severity: 'error', description: 'label/jump/call sem nome.' },
-  'undefined-label': { severity: 'error', description: 'jump/call para um label que não existe.' },
-  'duplicate-label': { severity: 'error', description: 'Label definido mais de uma vez no projeto.' },
-  'label-fallthrough': { severity: 'warning', description: 'Label termina sem jump/return e cai no próximo label.' },
-  'unreachable-code': { severity: 'warning', description: 'Código depois de jump/return que nunca será executado.' },
+  'missing-label-name': { severity: 'error', description: 'label/jump/call without a name.' },
+  'undefined-label': { severity: 'error', description: 'jump/call to a label that doesn\'t exist.' },
+  'duplicate-label': { severity: 'error', description: 'Label defined more than once in the project.' },
+  'label-fallthrough': { severity: 'warning', description: 'Label ends without jump/return and falls into the next label.' },
+  'unreachable-code': { severity: 'warning', description: 'Code after jump/return that will never run.' },
   // Names
-  'undefined-character': { severity: 'error', description: 'Fala com um personagem que não foi definido.' },
-  'undefined-variable': { severity: 'warning', description: 'Uso de variável que não foi definida em lugar nenhum.' },
-  'undeclared-assignment': { severity: 'warning', description: 'Atribuição ($ x = ...) a uma variável que não foi declarada com default/define.' },
-  'bad-interpolation': { severity: 'warning', description: 'Interpolação [ ] malformada no texto.' },
-  'unknown-statement': { severity: 'error', description: 'Instrução que o Ren\'Py não reconhece (typo ou fala sem aspas).' },
-  'python-without-dollar': { severity: 'error', description: 'Código Python numa linha de roteiro sem "$".' },
+  'undefined-character': { severity: 'error', description: 'Dialogue with a character that was not defined.' },
+  'undefined-variable': { severity: 'warning', description: 'Use of a variable that is not defined anywhere.' },
+  'undeclared-assignment': { severity: 'warning', description: 'Assignment ($ x = ...) to a variable not declared with default/define.' },
+  'bad-interpolation': { severity: 'warning', description: 'Malformed [ ] interpolation in the text.' },
+  'unknown-statement': { severity: 'error', description: 'Statement Ren\'Py doesn\'t recognize (typo or dialogue without quotes).' },
+  'python-without-dollar': { severity: 'error', description: 'Python code on a script line without "$".' },
   // Assets
-  'missing-audio': { severity: 'error', description: 'play/queue/voice de um áudio que não existe (o jogo crasha).' },
-  'missing-image': { severity: 'warning', description: 'show/scene de uma imagem que não existe.' },
+  'missing-audio': { severity: 'error', description: 'play/queue/voice of an audio file that doesn\'t exist (the game crashes).' },
+  'missing-image': { severity: 'warning', description: 'show/scene of an image that doesn\'t exist.' },
 } satisfies Record<string, { severity: Severity; description: string }>;
 
 export type RuleId = keyof typeof RULES;
@@ -46,6 +46,8 @@ export interface Diag {
   col: number;
   endLine: number;
   endCol: number;
+  /** Suggested replacement for a misspelled name (used by the quick fix). */
+  fix?: { from: string; to: string };
 }
 
 export function diag(rule: RuleId, message: string, line: number, col: number, endLine: number, endCol: number): Diag {

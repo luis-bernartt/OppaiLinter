@@ -1,4 +1,5 @@
 import { Diag, diag } from './diagnostics';
+import { msg } from './i18n';
 
 export type TokType = 'name' | 'string' | 'number' | 'op';
 
@@ -125,7 +126,7 @@ function checkGluedQuotes(ll: LogicalLine, diags: Diag[]): void {
     while (j + 1 < t.length && touching(t[j], t[j + 1])
       && ((t[j].type === 'string' && word(t[j + 1])) || (word(t[j]) && t[j + 1].type === 'string'))) j++;
     diags.push(diag('inner-quote',
-      'Aspas dentro do texto parecem não estar escapadas — use \\" (ou aspas simples) dentro da fala.',
+      msg('innerQuote'),
       a.line, a.col, t[j].endLine, t[j].endCol));
     i = j;
   }
@@ -145,7 +146,7 @@ export function lex(text: string): LexResult {
     if (lead.length >= first.length) { ln++; continue; }
     if (first[lead.length] === '#') { comments.set(ln, first.slice(lead.length)); ln++; continue; }
     if (lead.includes('\t')) {
-      diags.push(diag('tab-indent', 'Tab usado na indentação — o Ren\'Py só aceita espaços.', ln, 0, ln, lead.length));
+      diags.push(diag('tab-indent', msg('tabIndent'), ln, 0, ln, lead.length));
     }
 
     const indent = indentWidth(lead);
@@ -156,7 +157,7 @@ export function lex(text: string): LexResult {
 
     const reportUnclosedBrackets = () => {
       for (const b of stack) {
-        diags.push(diag('unclosed-bracket', `'${b.ch}' aberto aqui nunca foi fechado (faltou '${OPENERS[b.ch]}').`,
+        diags.push(diag('unclosed-bracket', msg('unclosedBracket', b.ch, OPENERS[b.ch]),
           b.line, b.col, b.line, b.col + 1));
       }
       stack.length = 0;
@@ -207,7 +208,7 @@ export function lex(text: string): LexResult {
       });
       if (unclosed) {
         diags.push(diag('unclosed-string',
-          triple ? `String aberta com ${q + q + q} nunca foi fechada.` : `Aspas não fechadas — falta o ${q} de fechamento nesta linha.`,
+          triple ? msg('unclosedTriple', q + q + q) : msg('unclosedQuote', q),
           sLine, start, sLine, phys[sLine].length));
       }
       c = endCol;
@@ -259,11 +260,11 @@ export function lex(text: string): LexResult {
       } else if (CLOSERS[op]) {
         const top = stack[stack.length - 1];
         if (!top) {
-          diags.push(diag('unmatched-bracket', `'${op}' fecha algo que não foi aberto.`, ln, c, ln, c + 1));
+          diags.push(diag('unmatched-bracket', msg('unmatchedClose', op), ln, c, ln, c + 1));
         } else {
           if (top.ch !== CLOSERS[op]) {
             diags.push(diag('unmatched-bracket',
-              `'${op}' não combina com o '${top.ch}' aberto na linha ${top.line + 1} (esperado '${OPENERS[top.ch]}').`,
+              msg('mismatchedClose', op, top.ch, top.line + 1, OPENERS[top.ch]),
               ln, c, ln, c + 1));
           }
           stack.pop();

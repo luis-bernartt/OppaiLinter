@@ -135,7 +135,7 @@ label start:
 `);
   const u = only(ds, 'undefined-variable');
   assert.equal(u.length, 2);
-  assert.match(u[0].message, /Você quis dizer 'lucy_afeto'\?/);
+  assert.match(u[0].message, /Did you mean 'lucy_afeto'\?/);
   // range points exactly at the name inside the string
   assert.equal(u[1].endCol - u[1].col, 'lucy_afetto'.length);
 });
@@ -195,7 +195,7 @@ label start:
 `, { 'outro.rpy': 'label capitulo2:\n    return\n' });
   const u = only(ds, 'undefined-label');
   assert.equal(u.length, 1);
-  assert.match(u[0].message, /Você quis dizer 'capitulo2'\?/);
+  assert.match(u[0].message, /Did you mean 'capitulo2'\?/);
 });
 
 test('label duplicado entre arquivos', () => {
@@ -255,7 +255,7 @@ label fim:
     return
 `);
   assert.deepEqual(rules(ds), ['unknown-statement', 'python-without-dollar', 'python-without-dollar']);
-  assert.match(ds[0].message, /Você quis dizer 'jump'\?/);
+  assert.match(ds[0].message, /Did you mean 'jump'\?/);
 });
 
 test('tab na indentação e indentação inconsistente', () => {

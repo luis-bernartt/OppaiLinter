@@ -1,76 +1,79 @@
-# OppaiLinter — Validador de roteiro Ren'Py
+# OppaiLinter — Ren'Py Script Linter
 
-Extensão do VS Code que valida roteiros Ren'Py (`.rpy`) enquanto você escreve. Os erros aparecem sublinhados no editor e no painel **Problemas**.
+**English** | [Português](README.pt-br.md)
 
-O foco desta versão são os blocos `label`, onde fica o roteiro.
+A VS Code extension that checks your Ren'Py scripts (`.rpy`) as you type. Problems are underlined in the editor and listed in the **Problems** panel, so you find them before they crash your game.
 
-## O que ela pega
+This version focuses on `label` blocks, where the script lives. Messages follow VS Code's display language (English or Brazilian Portuguese).
 
-| Regra | Exemplo | Padrão |
+## What it catches
+
+| Rule | Example | Default |
 |---|---|---|
-| `empty-block` | `"Aceitar o convite":` sem nada embaixo | erro |
-| `unclosed-string` | `l "Olá, tudo bem?` | erro |
-| `inner-quote` | `l "Ele disse "oi" pra mim"` | erro |
-| `undefined-character` | `lucy "Oi"` sem `define lucy = Character(...)` | erro |
-| `undefined-variable` | `if lucy_afto >= 2:` / `"[lucy_afetto]"` | aviso |
-| `undeclared-assignment` | `$ lucy_afetoo = 3` sem `default` | aviso |
-| `undefined-label` | `jump capitulo_2`, sendo que o label é `capitulo2` | erro |
-| `duplicate-label` | mesmo label em dois arquivos | erro |
-| `label-fallthrough` | label que termina sem `jump`/`return` | aviso |
-| `unreachable-code` | linhas depois de um `jump` | aviso |
-| `missing-colon` | `menu` / `if x` sem `:` | erro |
-| `unexpected-indent` / `inconsistent-indent` / `tab-indent` | indentação errada ou com tab | erro |
-| `menu-no-choices` / `menu-invalid-item` / `duplicate-choice` | problemas dentro de `menu:` | erro/aviso |
-| `unknown-statement` / `python-without-dollar` | `jmup fim`, `x = 1` sem `$` | erro |
-| `unclosed-bracket` / `unmatched-bracket` / `bad-interpolation` | `(`, `[` e `{` sem fechar | erro/aviso |
-| `missing-audio` | `play sound porta_batendoo`, sendo que o arquivo é `porta_batendo` (o jogo crasha) | erro |
-| `missing-image` | `show f01 cena_099` sem o arquivo em `images/` ou `movies/` | aviso |
+| `empty-block` | `"Accept the invitation":` with nothing below it | error |
+| `unclosed-string` | `e "Hi, how are you?` | error |
+| `inner-quote` | `e "He said "hi" to me"` | error |
+| `undefined-character` | `lucy "Hi"` without `define lucy = Character(...)` | error |
+| `undefined-variable` | `if lucy_afection >= 2:` / `"[lucy_afection]"` | warning |
+| `undeclared-assignment` | `$ lucy_affectionn = 3` with no `default` | warning |
+| `undefined-label` | `jump chapter_2` when the label is `chapter2` | error |
+| `duplicate-label` | the same label in two files | error |
+| `label-fallthrough` | a label that ends without `jump`/`return` and runs into the next one | warning |
+| `unreachable-code` | lines after a `jump` | warning |
+| `missing-colon` | `menu` / `if x` without `:` | error |
+| `unexpected-indent` / `inconsistent-indent` / `tab-indent` | wrong indentation or tabs | error |
+| `menu-no-choices` / `menu-invalid-item` / `duplicate-choice` | problems inside `menu:` | error/warning |
+| `unknown-statement` / `python-without-dollar` | `jmup end`, `x = 1` without `$` | error |
+| `unclosed-bracket` / `unmatched-bracket` / `bad-interpolation` | unclosed `(`, `[` and `{` | error/warning |
+| `missing-audio` | `play sound door_knockk` when the file is `door_knock` (the game crashes) | error |
+| `missing-image` | `show eileen happyy` with no matching file in `images/` or `movies/` | warning |
 
-### Imagens e áudios
+When a name looks like a typo, the message suggests the right one ("Did you mean 'lucy_affection'?"). Press **Ctrl+.** to apply the fix.
 
-A extensão lê a pasta `game/` do projeto e segue as mesmas regras de nome do Ren'Py:
+### Images and audio
 
-- **Áudio:** `audio/sfx/sitting_bed.opus` vira `sitting_bed`, em qualquer subpasta de `audio/`. Também valem caminhos entre aspas (`play music "audio/music/x.opus"`), `voice "..."` e `$ renpy.sound.play("...")`.
-- **Imagem:** `images/f01/cena/f01 cena_001@2.avif` vira `f01 cena_001`. A pasta é ignorada, os espaços separam as partes do nome e o `@2` é descartado. Vídeos em `movies/` também contam, além de `image` e `layeredimage` definidos no script.
+The extension reads the project's `game/` folder and follows Ren'Py's naming rules:
 
-Quando um arquivo é adicionado ou apagado, a validação se atualiza sozinha. Para desligar, use a configuração `oppaiLinter.checkAssets`.
+- **Audio:** `audio/sfx/sitting_bed.opus` becomes `sitting_bed`, in any subfolder of `audio/`. Quoted paths (`play music "audio/music/x.opus"`), `voice "..."` and `$ renpy.sound.play("...")` are checked too.
+- **Images:** `images/ch01/room/bg room@2.avif` becomes `bg room`. The folder is ignored, spaces separate the parts of the name and `@2` is dropped. Videos in `movies/` also count, as well as `image` and `layeredimage` defined in the script.
 
-Quando o nome parece um erro de digitação, a mensagem sugere o nome certo ("Você quis dizer 'lucy_afeto'?"). Use **Ctrl+.** para aplicar a correção.
+The check updates by itself when files are added or deleted. Assets packed in `.rpa` archives are not read; if your project keeps them there, turn the check off with `oppaiLinter.checkAssets`.
 
-## Ignorar um aviso
+## Ignoring a warning
 
 ```renpy
-label final:  # oppai: ignore label-fallthrough
+label ending:  # oppai: ignore label-fallthrough
     # oppai: ignore-next-line
-    personagem_externo "Oi"
+    external_character "Hi"
 ```
 
-Sem nome de regra, o comentário ignora todas as regras daquela linha.
+Without a rule name, the comment ignores every rule on that line.
 
-## Configurações
+## Settings
 
-- `oppaiLinter.enable`: liga ou desliga a extensão.
-- `oppaiLinter.lintWorkspace`: mostra os erros de todos os `.rpy` do projeto, e não só dos arquivos abertos.
-- `oppaiLinter.knownNames`: nomes de variáveis e personagens que o linter não consegue enxergar (por exemplo, criados via Python).
-- `oppaiLinter.knownStatements`: instruções customizadas (creator-defined statements).
-- `oppaiLinter.rules`: muda a severidade de uma regra ou a desliga. Exemplo: `{ "label-fallthrough": "error", "undeclared-assignment": "off" }`.
+- `oppaiLinter.enable`: turn the extension on or off.
+- `oppaiLinter.lintWorkspace`: show problems from every `.rpy` in the project, not only open files.
+- `oppaiLinter.checkAssets`: check that images and audio used in the script exist.
+- `oppaiLinter.knownNames`: variable and character names the linter can't see (for example, created from Python).
+- `oppaiLinter.knownStatements`: custom statements (creator-defined statements).
+- `oppaiLinter.rules`: change a rule's severity or turn it off. Example: `{ "label-fallthrough": "error", "undeclared-assignment": "off" }`.
 
-Comando: **OppaiLinter: Validar projeto inteiro**.
+Command: **OppaiLinter: Check whole project**.
 
-## Linha de comando (CI / pre-commit)
+## Command line (CI / pre-commit)
 
 ```bash
 npm install && npm run compile
-node out/src/cli.js caminho/do/jogo/game
+node out/src/cli.js path/to/your/game
 ```
 
-O comando sai com código 1 se encontrar algum erro.
+The command exits with code 1 when it finds an error. Use `--lang=pt` for Portuguese messages.
 
-## Desenvolvimento
+## Development
 
 ```bash
 npm install
-npm test        # compila e roda os testes
+npm test        # compiles and runs the tests
 ```
 
-Para abrir uma janela do VS Code com a extensão carregada, aperte **F5**.
+Press **F5** to open a VS Code window with the extension loaded.
